@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dino Agent — AI Agent Playground</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --text-muted: #8b949e;
+    --accent: #58a6ff;
+    --accent-hover: #79c0ff;
+    --green: #3fb950;
+    --yellow: #d2991d;
+    --red: #f85149;
+    --code-bg: #1c2128;
+    --radius: 8px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 1.15rem; color: var(--accent); }
+  header .badge {
+    font-size: 0.7rem; padding: 2px 8px; border-radius: 10px;
+    background: #1f6feb33; color: var(--accent); border: 1px solid var(--accent);
+  }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-left: auto; }
+  #model-name { font-size: 0.78rem; color: var(--text-muted); }
+
+  .layout { display: flex; flex: 1; overflow: hidden; }
+  .sidebar {
+    width: 250px; background: var(--surface); border-right: 1px solid var(--border);
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    flex-shrink: 0; overflow-y: auto; font-size: 0.8rem;
+  }
+  .sidebar h3 { font-size: 0.7rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 4px; }
+  .cfg-group { margin-bottom: 6px; }
+  .cfg-group label { display: block; font-size: 0.68rem; color: var(--text-muted); margin-bottom: 3px; }
+  .cfg-group input { width: 100%; padding: 5px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 0.75rem; }
+  .cfg-group input:focus { outline: none; border-color: var(--accent); }
+
+  .tool-card {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; margin-bottom: 4px;
+  }
+  .tool-card .tn { color: var(--accent); font-weight: 600; font-family: monospace; font-size: 0.78rem; }
+  .tool-card .td { color: var(--text-muted); font-size: 0.7rem; margin-top: 2px; }
+
+  /* MCP UI styles commented out temporarily */
+  /*
+  .mcp-card {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; margin-bottom: 4px;
+  }
+  .mcp-card .mcp-name { color: var(--accent); font-weight: 600; font-size: 0.78rem; }
+  .mcp-card .mcp-meta { color: var(--text-muted); font-size: 0.68rem; margin-top: 3px; }
+  .mcp-card .mcp-tools { color: var(--text-muted); font-size: 0.65rem; margin-top: 4px; line-height: 1.45; }
+  .mcp-status { float: right; font-size: 0.62rem; }
+  .mcp-status.connected { color: var(--green); }
+  .mcp-status.configured { color: var(--yellow); }
+  .mcp-status.disabled { color: var(--text-muted); }
+  */
+
+  .chat-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .messages { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: var(--radius); font-size: 0.88rem; line-height: 1.65; }
+  .msg.user { align-self: flex-end; background: #1f6feb; color: #fff; }
+  .msg.agent { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); }
+  .msg.system-info { align-self: center; background: transparent; color: var(--text-muted); font-size: 0.73rem; text-align: center; padding: 3px 6px; max-width: 100%; }
+  .msg.error { align-self: center; background: #f8514922; border: 1px solid var(--red); color: var(--red); font-size: 0.8rem; }
+
+  /* Markdown rendered content */
+  .msg.agent p { margin-bottom: 8px; }
+  .msg.agent p:last-child { margin-bottom: 0; }
+  .msg.agent code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-size: 0.85em; }
+  .msg.agent pre { background: var(--code-bg); padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 6px 0; font-size: 0.82rem; }
+  .msg.agent pre code { background: none; padding: 0; }
+  .msg.agent ul, .msg.agent ol { padding-left: 20px; margin: 4px 0; }
+  .msg.agent blockquote { border-left: 3px solid var(--accent); padding-left: 10px; color: var(--text-muted); margin: 6px 0; }
+  .msg.agent table { border-collapse: collapse; width: 100%; margin: 6px 0; }
+  .msg.agent th, .msg.agent td { border: 1px solid var(--border); padding: 4px 8px; font-size: 0.8rem; }
+  .msg.agent th { background: var(--code-bg); }
+
+  .input-area { border-top: 1px solid var(--border); padding: 12px 16px; display: flex; gap: 8px; background: var(--surface); flex-shrink: 0; flex-wrap: wrap; }
+  .input-area textarea {
+    flex: 1; min-width: 200px; padding: 8px 12px; background: var(--bg);
+    border: 1px solid var(--border); border-radius: var(--radius); color: var(--text);
+    font-size: 0.88rem; resize: none; min-height: 40px; max-height: 100px; font-family: inherit;
+  }
+  .input-area textarea:focus { outline: none; border-color: var(--accent); }
+  .input-area button {
+    padding: 8px 16px; border: none; border-radius: var(--radius); cursor: pointer;
+    font-size: 0.85rem; font-weight: 600; white-space: nowrap; transition: background 0.15s;
+  }
+  .btn-send { background: var(--accent); color: #fff; }
+  .btn-send:hover { background: var(--accent-hover); }
+  .btn-send:disabled { background: var(--border); cursor: not-allowed; }
+  .btn-stop { background: var(--red); color: #fff; display: none; }
+  .btn-stop:hover { background: #ff6a5e; }
+  .btn-clear { background: transparent; border: 1px solid var(--border); color: var(--text-muted); }
+  .btn-clear:hover { background: var(--border); }
+
+  .typing { display: flex; gap: 4px; padding: 6px 0; }
+  .typing span { width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); animation: blink 1.4s infinite both; }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0% { opacity: 0.2; } 20% { opacity: 1; } 100% { opacity: 0.2; } }
+
+  @media (max-width: 750px) {
+    .sidebar { display: none; }
+    .input-area { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🦖 Dino Agent</h1><span class="badge">v0.3</span>
+  <span class="status-dot"></span>
+  <span id="model-name">加载中...</span>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <h3>⚙️ API 配置</h3>
+    <div class="cfg-group">
+      <label>Provider</label>
+      <select id="provider" style="width:100%;padding:5px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:0.75rem;">
+        <option value="">加载中...</option>
+      </select>
+    </div>
+    <div class="cfg-group">
+      <label>API Key <span style="color:var(--green)">(会传给后端)</span></label>
+      <input type="password" id="api-key" placeholder="sk-...（留空用 .env 配置）" />
+    </div>
+    <div class="cfg-group">
+      <label>Base URL</label>
+      <input type="text" id="base-url" placeholder="https://api.openai.com/v1" />
+    </div>
+    <div class="cfg-group">
+      <label>Model</label>
+      <select id="model" style="width:100%;padding:5px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:0.75rem;">
+        <option value="">gpt-4o</option>
+      </select>
+    </div>
+    <div id="provider-note" style="font-size:0.65rem;color:var(--yellow);margin-top:-6px;display:none;"></div>
+
+    <h3>🔍 网页搜索</h3>
+    <p style="font-size:0.68rem;color:var(--text-muted);">使用 Firecrawl 搜索；请在服务端配置 FIRECRAWL_API_KEY。</p>
+
+    <h3>🛠️ 已注册工具</h3>
+    <div id="tools-list"></div>
+
+    <!-- MCP section commented out temporarily -->
+    <!--
+    <h3>🔌 可用 MCP</h3>
+    <div id="mcp-list"><div class="mcp-card"><div class="mcp-meta">加载中...</div></div></div>
+    -->
+
+    <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);font-size:0.68rem;color:var(--text-muted);">
+      <p>⚠️ 仅供本地学习使用</p>
+      <p>工作区: ~/.dino_agent_workspace</p>
+    </div>
+  </aside>
+
+  <div class="chat-area">
+    <div class="messages" id="messages">
+      <div class="msg agent" id="welcome">
+        <p>👋 你好！我是 <strong>Dino Agent</strong>，一个教学级的 AI Agent。</p>
+        <p>我使用 <strong>ReAct 模式</strong>（思考→行动→观察）来解决问题。</p>
+        <p><strong>试试这些:</strong></p>
+        <ul>
+          <li>"搜索最新的 AI 新闻"</li>
+          <li>"计算 123 * 456 + 789"</li>
+          <li>"执行代码: print(sum(range(1, 101)))"</li>
+          <li>"列出当前目录的文件"</li>
+        </ul>
+        <p><em>请先在左侧配置 LLM API Key（或通过 .env 文件）</em></p>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <textarea id="user-input" placeholder="输入你的问题... (Enter 发送, Shift+Enter 换行)"
+                onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}"></textarea>
+      <button onclick="sendMessage()" id="send-btn" class="btn-send">发送</button>
+      <button onclick="stopGeneration()" id="stop-btn" class="btn-stop">⏹ 停止</button>
+      <button onclick="clearMemory()" class="btn-clear">清空记忆</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────
+let isStreaming = false;
+let currentAgentMsg = null;
+let abortController = null;
+const sessionId = 'session_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now());
+let providerData = {};  // { key: { name, base_url, models } }
+let defaultProvider = '';
+
+// ─── Init ─────────────────────────────────
+async function init() {
+  try {
+    const resp = await fetch('/api/health');
+    const data = await resp.json();
+    window._healthData = data;
+    updateHeaderModel();
+    const toolsResp = await fetch('/api/tools');
+    const toolsData = await toolsResp.json();
+    renderTools(toolsData.tools || []);
+
+    // MCP fetch/render commented out temporarily
+    /*
+    const mcpResp = await fetch(`/api/mcp/status?session_id=${encodeURIComponent(sessionId)}`);
+    const mcpData = await mcpResp.json();
+    renderMcpServers(mcpData.servers || [], mcpData.enabled);
+    */
+
+    const provResp = await fetch('/api/providers');
+    const provData = await provResp.json();
+    providerData = provData.providers || {};
+    defaultProvider = provData.default || '';
+    renderProviders();
+
+  } catch (e) {
+    document.getElementById('model-name').textContent = '服务器未连接';
+  }
+}
+
+function renderProviders() {
+  const select = document.getElementById('provider');
+  select.innerHTML = '';
+  for (const [key, info] of Object.entries(providerData)) {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = info.name;
+    if (key === defaultProvider) opt.selected = true;
+    select.appendChild(opt);
+  }
+  select.addEventListener('change', onProviderChange);
+  document.getElementById('model').addEventListener('change', updateHeaderModel);
+  onProviderChange();
+}
+
+function onProviderChange() {
+  const key = document.getElementById('provider').value;
+  const info = providerData[key];
+  if (!info) return;
+  document.getElementById('base-url').value = info.base_url || '';
+  const modelSelect = document.getElementById('model');
+  modelSelect.innerHTML = '';
+  (info.models || []).forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    modelSelect.appendChild(opt);
+  });
+  const noteEl = document.getElementById('provider-note');
+  if (info.note) {
+    noteEl.textContent = '⚠ ' + info.note;
+    noteEl.style.display = 'block';
+  } else {
+    noteEl.style.display = 'none';
+  }
+  updateHeaderModel();
+}
+
+function updateHeaderModel() {
+  const providerEl = document.getElementById('provider');
+  const modelEl = document.getElementById('model');
+  const providerName = providerEl.options[providerEl.selectedIndex]?.textContent || '';
+  const modelName = modelEl.value || '...';
+  const searchEngine = (window._healthData && window._healthData.search_engine) || 'firecrawl';
+  const toolsCount = (window._healthData && window._healthData.available_tools) ? window._healthData.available_tools.length : 0;
+  const version = (window._healthData && window._healthData.version) || '?';
+  document.getElementById('model-name').textContent =
+    `${providerName} · ${modelName} · ${toolsCount} tools · ${searchEngine} · v${version}`;
+}
+
+function renderTools(tools) {
+  const container = document.getElementById('tools-list');
+  container.replaceChildren();
+  tools.forEach(t => {
+    const card = document.createElement('div');
+    card.className = 'tool-card';
+    const name = document.createElement('div');
+    name.className = 'tn';
+    name.textContent = t.name || '';
+    const description = document.createElement('div');
+    description.className = 'td';
+    description.textContent = t.description || '';
+    card.append(name, description);
+    container.appendChild(card);
+  });
+}
+
+// MCP rendering commented out temporarily
+/*
+function renderMcpServers(servers, enabled) {
+  const container = document.getElementById('mcp-list');
+  container.replaceChildren();
+  if (!servers.length) {
+    const empty = document.createElement('div');
+    empty.className = 'mcp-card';
+    empty.innerHTML = '<div class="mcp-meta">暂无配置的 MCP 服务器</div>';
+    container.appendChild(empty);
+    return;
+  }
+  servers.forEach(server => {
+    const card = document.createElement('div');
+    card.className = 'mcp-card';
+    const name = document.createElement('div');
+    name.className = 'mcp-name';
+    name.textContent = server.name || 'unknown';
+    const status = document.createElement('span');
+    status.className = `mcp-status ${server.status || ''}`;
+    status.textContent = server.status === 'connected'
+      ? '● 已连接'
+      : server.status === 'disabled' ? '○ 未启用' : '○ 已配置';
+    name.appendChild(status);
+    const meta = document.createElement('div');
+    meta.className = 'mcp-meta';
+    const toolCount = Number(server.tool_count || 0);
+    const sessions = Number(server.connected_sessions || 0);
+    meta.textContent = `${toolCount} 个工具 · ${sessions} 个活跃会话`;
+    card.append(name, meta);
+    if (Array.isArray(server.tools) && server.tools.length) {
+      const tools = document.createElement('div');
+      tools.className = 'mcp-tools';
+      tools.textContent = server.tools.join(' · ');
+      card.appendChild(tools);
+    }
+    container.appendChild(card);
+  });
+}
+*/
+
+marked.setOptions({ breaks: true, gfm: true });
+
+function renderMarkdown(text) {
+  return DOMPurify.sanitize(marked.parse(text), { USE_PROFILES: { html: true } });
+}
+
+// ─── Chat ─────────────────────────────────
+async function sendMessage() {
+  const input = document.getElementById('user-input');
+  const message = input.value.trim();
+  if (!message || isStreaming) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+
+  addMessage('user', message);
+
+  isStreaming = true;
+  document.getElementById('send-btn').disabled = true;
+  document.getElementById('stop-btn').style.display = 'inline-block';
+
+  currentAgentMsg = addMessage('agent', '');
+  const typing = addTypingIndicator();
+
+  const apiKey = document.getElementById('api-key').value.trim();
+  const baseUrl = document.getElementById('base-url').value.trim();
+  const model = document.getElementById('model').value.trim();
+  const provider = document.getElementById('provider').value.trim();
+
+  abortController = new AbortController();
+
+  try {
+    const resp = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: message,
+        session_id: sessionId,
+        api_key: apiKey || undefined,
+        base_url: baseUrl || undefined,
+        model: model || undefined,
+        provider: provider || undefined,
+      }),
+      signal: abortController.signal,
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      let errMsg = `HTTP ${resp.status}`;
+      try { errMsg = JSON.parse(errText).detail || errMsg; } catch(e) {}
+      throw new Error(errMsg);
+    }
+
+    typing.remove();
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let rawText = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6);
+        if (data === '[DONE]') continue;
+
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.error) {
+            addMessage('error', '❌ ' + parsed.error);
+          } else if (parsed.content) {
+            rawText += parsed.content;
+            currentAgentMsg.innerHTML = renderMarkdown(rawText);
+          }
+        } catch (e) {}
+      }
+
+      document.getElementById('messages').scrollTop =
+        document.getElementById('messages').scrollHeight;
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      if (currentAgentMsg) currentAgentMsg.innerHTML += '<p><em>[已停止]</em></p>';
+    } else {
+      typing.remove();
+      if (currentAgentMsg && !currentAgentMsg.innerHTML.trim()) {
+        currentAgentMsg.remove();
+      }
+      addMessage('error', '❌ ' + e.message);
+    }
+  } finally {
+    isStreaming = false;
+    abortController = null;
+    document.getElementById('send-btn').disabled = false;
+    document.getElementById('stop-btn').style.display = 'none';
+    currentAgentMsg = null;
+    input.focus();
+  }
+}
+
+function stopGeneration() {
+  if (abortController) {
+    abortController.abort();
+  }
+}
+
+function addMessage(role, content) {
+  const container = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  if (role === 'agent' && content) {
+    div.innerHTML = renderMarkdown(content);
+  } else if (role === 'user' || role === 'system-info' || role === 'error') {
+    div.textContent = content;
+  } else {
+    div.textContent = content;
+  }
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return div;
+}
+
+function addTypingIndicator() {
+  const container = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg agent';
+  div.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  container.appendChild(div);
+  return div;
+}
+
+async function clearMemory() {
+  await fetch('/api/memory/clear', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+  addMessage('system-info', '🧹 对话记忆已清空');
+}
+
+init();
+</script>
+</body>
+</html>

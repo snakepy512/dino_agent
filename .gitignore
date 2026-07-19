@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Environment
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Dino Agent
+.dino_agent_workspace/
+
+# Cache
+.agnes/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
